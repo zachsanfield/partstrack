@@ -1,0 +1,368 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>PartsTrack — Hebron</title>
+<style>
+:root{
+  --bg:#f4f6f9;--surface:#fff;--surface2:#f8f9fb;
+  --border:#e2e6ed;--border2:#d0d5de;
+  --accent:#2563eb;--accent-light:#eff4ff;
+  --green:#16a34a;--green-light:#f0fdf4;
+  --warn:#d97706;--warn-light:#fffbeb;
+  --danger:#dc2626;--danger-light:#fef2f2;
+  --purple:#7c3aed;--purple-light:#f5f3ff;--purple-border:#ddd6fe;
+  --text:#111827;--text2:#374151;--muted:#6b7280;--muted2:#9ca3af;
+  --shadow:0 1px 3px rgba(0,0,0,.07),0 1px 2px rgba(0,0,0,.04);
+  --shadow-md:0 4px 12px rgba(0,0,0,.08),0 2px 4px rgba(0,0,0,.04);
+  --r:8px;
+}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;}
+body{background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;min-height:100vh;font-size:14px;}
+
+/* HEADER */
+.hdr{background:var(--surface);border-bottom:1px solid var(--border);padding:0 16px;display:flex;align-items:center;justify-content:space-between;height:54px;position:sticky;top:0;z-index:100;box-shadow:var(--shadow);}
+.logo{font-family:monospace;font-size:16px;font-weight:700;color:var(--accent);}
+.logo span{color:var(--muted);font-weight:400;}
+.hdr-badge{background:var(--accent-light);color:var(--accent);font-size:11px;font-weight:600;padding:3px 10px;border-radius:20px;}
+
+/* NAV TABS */
+.nav{background:var(--surface);border-bottom:1px solid var(--border);display:flex;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none;}
+.nav::-webkit-scrollbar{display:none;}
+.nb{flex:0 0 auto;background:none;border:none;color:var(--muted);font-family:inherit;font-size:13px;font-weight:500;padding:13px 16px;cursor:pointer;border-bottom:2px solid transparent;white-space:nowrap;}
+.nb.active{color:var(--accent);border-bottom-color:var(--accent);}
+
+/* PAGES */
+.pg{display:none;padding:16px;max-width:1400px;margin:0 auto;}
+.pg.active{display:block;}
+
+/* STATS */
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:16px;}
+.sc{background:var(--surface);border:1px solid var(--border);border-radius:var(--r);padding:14px 16px;box-shadow:var(--shadow);}
+.sl{font-size:10px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.7px;}
+.sv{font-size:26px;font-family:monospace;font-weight:700;margin-top:6px;}
+.sv.blue{color:var(--accent);}
+.sv.green{color:var(--green);}
+.sv.orange{color:var(--warn);}
+.ss{font-size:11px;color:var(--muted2);margin-top:2px;}
+
+/* CARD */
+.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--r);box-shadow:var(--shadow);overflow:hidden;margin-bottom:14px;}
+.ch{padding:12px 14px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;}
+.ct{font-size:13px;font-weight:600;color:var(--text);display:flex;align-items:center;gap:7px;}
+
+/* TABLE - mobile scrollable */
+.tbl-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch;}
+table{width:100%;border-collapse:collapse;font-size:12px;min-width:600px;}
+th{font-size:10px;font-weight:600;text-transform:uppercase;letter-spacing:.6px;color:var(--muted);padding:9px 12px;text-align:left;background:var(--surface2);border-bottom:1px solid var(--border);white-space:nowrap;}
+td{padding:9px 12px;border-bottom:1px solid var(--border);color:var(--text2);vertical-align:middle;}
+tr:last-child td{border-bottom:none;}
+
+/* BADGES */
+.badge{display:inline-block;padding:2px 7px;border-radius:4px;font-size:10px;font-weight:600;text-transform:uppercase;font-family:monospace;}
+.ok{background:var(--green-light);color:var(--green);}
+.lo{background:var(--warn-light);color:var(--warn);}
+.ot{background:var(--danger-light);color:var(--danger);}
+
+.id-p{font-family:monospace;font-size:11px;color:var(--accent);background:var(--accent-light);padding:2px 7px;border-radius:4px;font-weight:500;}
+.bin-p{font-family:monospace;font-size:11px;color:var(--purple);background:var(--purple-light);padding:2px 7px;border-radius:4px;font-weight:600;border:1px solid var(--purple-border);}
+.loc-p{font-size:11px;color:var(--text2);background:var(--surface2);padding:2px 7px;border-radius:4px;border:1px solid var(--border);}
+
+.vc{display:inline-flex;align-items:center;padding:2px 7px;border-radius:4px;font-size:11px;font-weight:500;}
+.hd{background:#fff7ed;color:#c2410c;border:1px solid #fed7aa;}
+.cw{background:#f0f9ff;color:#0369a1;border:1px solid #bae6fd;}
+.vo{background:var(--surface2);color:var(--muted);border:1px solid var(--border);}
+
+/* BUTTONS */
+.btn{background:var(--surface);border:1px solid var(--border2);color:var(--text2);font-family:inherit;font-size:13px;font-weight:500;padding:9px 14px;border-radius:7px;cursor:pointer;box-shadow:var(--shadow);}
+.btn-p{background:var(--accent);border-color:var(--accent);color:#fff;}
+.btn-d{color:var(--danger);border-color:#fca5a5;}
+.btn-sm{padding:5px 9px;font-size:11px;}
+
+/* INPUTS */
+input,select,textarea{width:100%;background:var(--surface);border:1px solid var(--border2);color:var(--text);font-family:inherit;font-size:14px;padding:10px 12px;border-radius:7px;outline:none;-webkit-appearance:none;}
+input:focus,select:focus,textarea:focus{border-color:var(--accent);}
+label{display:block;font-size:11px;font-weight:600;color:var(--text2);margin-bottom:5px;text-transform:uppercase;letter-spacing:.5px;}
+.fg{margin-bottom:12px;}
+
+/* BIN INPUT in table */
+.bin-in{font-family:monospace;font-size:12px;font-weight:600;color:var(--purple);background:var(--purple-light);border:1px solid var(--purple-border);padding:4px 8px;border-radius:5px;width:68px;outline:none;text-align:center;}
+.bin-in.empty{background:var(--surface2);color:var(--muted2);border-color:var(--border2);font-weight:400;}
+.bin-in.saved{border-color:var(--green);background:var(--green-light);color:var(--green);}
+
+.loc-sel{background:var(--surface2);border:1px solid var(--border);color:var(--text2);font-family:inherit;font-size:11px;padding:3px 5px;border-radius:5px;outline:none;width:auto;}
+
+/* SEARCH / TOOLBAR */
+.sb{background:var(--surface);border:1px solid var(--border2);color:var(--text);font-family:inherit;font-size:13px;padding:8px 11px;border-radius:7px;outline:none;width:100%;margin-bottom:10px;}
+.tb{display:flex;gap:7px;align-items:center;flex-wrap:wrap;width:100%;}
+.fs{font-size:12px;padding:8px 10px;border:1px solid var(--border2);border-radius:7px;background:var(--surface);color:var(--text2);font-family:inherit;outline:none;-webkit-appearance:none;}
+
+/* QR GRID */
+.qr-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:12px;}
+.qr-card{background:var(--surface);border:1px solid var(--border);border-radius:var(--r);padding:12px;display:flex;flex-direction:column;align-items:center;gap:6px;box-shadow:var(--shadow);}
+.qr-name{font-weight:600;font-size:12px;text-align:center;color:var(--text);line-height:1.3;}
+.qr-id{font-family:monospace;font-size:10px;color:var(--accent);background:var(--accent-light);padding:2px 7px;border-radius:4px;}
+.qr-bin{font-family:monospace;font-size:14px;font-weight:700;color:var(--purple);background:var(--purple-light);padding:4px 12px;border-radius:6px;border:1px solid var(--purple-border);letter-spacing:1px;min-width:50px;text-align:center;}
+.qr-bin.none{color:var(--muted2);background:var(--surface2);border-color:var(--border);font-style:italic;font-size:10px;letter-spacing:0;font-weight:400;}
+.qr-img{background:#fff;padding:6px;border-radius:6px;border:1px solid var(--border);width:120px;height:120px;}
+.qr-img img{width:108px;height:108px;display:block;}
+.qr-loc{font-size:10px;color:var(--text2);background:var(--surface2);padding:2px 7px;border-radius:4px;border:1px solid var(--border);}
+.qr-cat{font-size:10px;color:var(--muted2);text-align:center;}
+
+/* SCAN */
+.scan-wrap{display:flex;flex-direction:column;gap:14px;}
+#vid-box{position:relative;background:#1e293b;border-radius:var(--r);overflow:hidden;aspect-ratio:4/3;border:2px solid var(--border);}
+#scan-vid{width:100%;height:100%;object-fit:cover;display:block;}
+#scan-ov{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;}
+.sf{width:60%;aspect-ratio:1;position:relative;}
+.sf::before,.sf::after,.sf>span::before,.sf>span::after{content:'';position:absolute;width:20px;height:20px;}
+.sf::before{top:0;left:0;border-top:3px solid var(--accent);border-left:3px solid var(--accent);}
+.sf::after{top:0;right:0;border-top:3px solid var(--accent);border-right:3px solid var(--accent);}
+.sf>span::before{bottom:0;left:0;border-bottom:3px solid var(--accent);border-left:3px solid var(--accent);}
+.sf>span::after{bottom:0;right:0;border-bottom:3px solid var(--accent);border-right:3px solid var(--accent);}
+.sl-bar{position:absolute;left:0;right:0;height:2px;background:linear-gradient(90deg,transparent,var(--accent),transparent);animation:sl 2s linear infinite;}
+@keyframes sl{0%{top:10%}100%{top:90%}}
+.cam-idle{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;background:#1e293b;}
+.cam-idle p{font-size:12px;color:#94a3b8;font-family:monospace;}
+#cv{display:none;}
+
+.sr{margin-top:12px;padding:14px;border-radius:var(--r);display:none;border:1px solid var(--border);}
+.sr.ok{border-color:#86efac;background:var(--green-light);}
+.sr.er{border-color:#fca5a5;background:var(--danger-light);}
+.rr{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;gap:8px;}
+.rr:last-child{margin-bottom:0;}
+.rl{font-size:10px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.4px;white-space:nowrap;}
+
+/* ACTION TAGS */
+.at{display:inline-block;padding:2px 6px;border-radius:4px;font-size:10px;font-weight:600;text-transform:uppercase;font-family:monospace;}
+.a-out{background:var(--danger-light);color:var(--danger);}
+.a-in{background:var(--green-light);color:var(--green);}
+.a-adj{background:var(--warn-light);color:var(--warn);}
+
+/* MODAL */
+.mo{position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:200;display:none;align-items:flex-end;justify-content:center;}
+.mo.open{display:flex;}
+.md{background:var(--surface);border-radius:16px 16px 0 0;padding:22px 20px;width:100%;max-width:560px;max-height:90vh;overflow-y:auto;box-shadow:var(--shadow-md);}
+.md-title{font-size:16px;font-weight:600;margin-bottom:18px;}
+.mg{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
+.mg .full{grid-column:1/-1;}
+.mf{display:flex;gap:10px;justify-content:flex-end;margin-top:16px;padding-top:14px;border-top:1px solid var(--border);}
+
+/* TOAST */
+.ta{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);z-index:300;display:flex;flex-direction:column;gap:8px;width:90%;max-width:360px;}
+.toast{background:var(--surface);border:1px solid var(--border);border-radius:var(--r);padding:11px 14px;font-size:13px;box-shadow:var(--shadow-md);animation:ti .2s ease;display:flex;align-items:center;gap:8px;color:var(--text2);}
+.toast.success{border-color:#86efac;}
+.toast.error{border-color:#fca5a5;}
+.toast.warn{border-color:#fcd34d;}
+@keyframes ti{from{transform:translateY(10px);opacity:0}to{transform:translateY(0);opacity:1}}
+
+.tip{background:var(--accent-light);border:1px solid #bfdbfe;border-radius:var(--r);padding:9px 12px;font-size:12px;color:#1e40af;margin-bottom:12px;}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--green);display:inline-block;}
+.dot.off{background:var(--muted2);}
+.dot.pls{background:var(--warn);animation:pl 1.2s infinite;}
+@keyframes pl{0%,100%{opacity:1}50%{opacity:.4}}
+.empty{text-align:center;padding:28px;color:var(--muted2);font-size:13px;}
+
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:14px;}
+@media(max-width:500px){.g2{grid-template-columns:1fr}}
+</style>
+<script src="partstrack_data.js"></script>
+</head>
+<body>
+
+<div class="hdr">
+  <div class="logo">PartsTrack<span>.io</span></div>
+  <div style="display:flex;align-items:center;gap:10px;">
+    <div class="hdr-badge">HEBRON</div>
+    <div id="clk" style="font-family:monospace;font-size:11px;color:var(--muted);"></div>
+  </div>
+</div>
+
+<nav class="nav">
+  <button class="nb active" onclick="sp('dashboard',this)">Dashboard</button>
+  <button class="nb" onclick="sp('inventory',this)">Inventory</button>
+  <button class="nb" onclick="sp('scan',this)">Scan Part</button>
+  <button class="nb" onclick="sp('qr',this)">QR Labels</button>
+  <button class="nb" onclick="sp('log',this)">Scan Log</button>
+</nav>
+
+<!-- DASHBOARD -->
+<div id="dashboard-pg" class="pg active">
+  <div class="stats" id="stats-row"></div>
+  <div class="g2">
+    <div class="card">
+      <div class="ch"><span class="ct"><span class="dot pls"></span> Reorder Alerts</span></div>
+      <div class="tbl-wrap"><table>
+        <thead><tr><th>Item</th><th>Part #</th><th>Bin</th><th>Stock</th><th>Status</th></tr></thead>
+        <tbody id="re-tb"></tbody>
+      </table></div>
+    </div>
+    <div class="card">
+      <div class="ch"><span class="ct">Recent Scans</span></div>
+      <div class="tbl-wrap"><table>
+        <thead><tr><th>Time</th><th>Item</th><th>Bin</th><th>Action</th><th>Tech</th></tr></thead>
+        <tbody id="rc-tb"></tbody>
+      </table></div>
+    </div>
+  </div>
+</div>
+
+<!-- INVENTORY -->
+<div id="inventory-pg" class="pg">
+  <div class="tip">💡 Click any <strong>Bin #</strong> field to assign it. Press Enter or tap away — the QR label updates instantly.</div>
+  <div class="card">
+    <div class="ch">
+      <span class="ct">Inventory Master <span id="inv-ct" style="color:var(--muted2);font-size:11px;font-weight:400"></span></span>
+      <div style="width:100%;margin-top:8px;" class="tb">
+        <input class="sb" id="inv-s" placeholder="Search name, part #, bin..." oninput="ri()">
+        <select id="inv-cf" onchange="ri()" class="fs"><option value="">All Categories</option></select>
+        <select id="inv-lf" onchange="ri()" class="fs">
+          <option value="">All Locations</option>
+          <option>Main Shop</option><option>Make Ready Shop</option><option>Blinds Shop</option><option>Filter Shop</option>
+        </select>
+        <select id="inv-vf" onchange="ri()" class="fs">
+          <option value="">All Suppliers</option><option>HD Supply</option><option>Chadwell</option>
+        </select>
+        <button class="btn btn-p" onclick="openModal()">+ Add Part</button>
+        <button class="btn" onclick="expCSV()">↓ CSV</button>
+      </div>
+    </div>
+    <div class="tbl-wrap"><table>
+      <thead><tr>
+        <th>Part #</th><th>Name</th><th>Category</th>
+        <th>Bin # (tap to edit)</th><th>Location</th>
+        <th>Supplier</th><th>Qty</th><th>Min</th><th>Status</th><th>Cost</th><th>Actions</th>
+      </tr></thead>
+      <tbody id="inv-tb"></tbody>
+    </table></div>
+  </div>
+</div>
+
+<!-- SCAN -->
+<div id="scan-pg" class="pg">
+  <div class="scan-wrap">
+    <div class="card">
+      <div class="ch"><span class="ct"><span class="dot" id="cdot"></span> Camera Scanner</span></div>
+      <div style="padding:14px;">
+        <div id="vid-box">
+          <div class="cam-idle" id="cam-idle">
+            <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" stroke-width="1.5"><path d="M3 9V6a2 2 0 0 1 2-2h3M3 15v3a2 2 0 0 0 2 2h3M15 3h3a2 2 0 0 1 2 2v3M15 21h3a2 2 0 0 0 2-2v-3"/><rect x="8" y="8" width="8" height="8" rx="1"/></svg>
+            <p>Tap Start Camera</p>
+          </div>
+          <video id="scan-vid" playsinline autoplay muted></video>
+          <div id="scan-ov" style="display:none"><div class="sf"><span></span><div class="sl-bar"></div></div></div>
+        </div>
+        <canvas id="cv"></canvas>
+        <div style="display:flex;gap:8px;margin-top:10px;">
+          <button class="btn btn-p" id="btn-start" onclick="startCam()" style="flex:1">▶ Start Camera</button>
+          <button class="btn" id="btn-stop" onclick="stopCam()" style="display:none;flex:1">■ Stop</button>
+        </div>
+        <div id="cam-note" style="font-size:11px;color:var(--muted);margin-top:8px;text-align:center;"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="ch"><span class="ct">Manual Entry</span></div>
+      <div style="padding:14px;display:flex;gap:8px;">
+        <input type="text" id="man-id" placeholder="Enter Part # (e.g. 126233)" style="flex:1;font-size:16px;" inputmode="numeric">
+        <button class="btn btn-p" onclick="manScan()">Look Up</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="ch"><span class="ct">Scan Details</span></div>
+      <div style="padding:14px;">
+        <div class="fg"><label>Technician Name</label><input type="text" id="tech" placeholder="Your name" autocomplete="name"></div>
+        <div class="fg"><label>Action</label>
+          <select id="s-act">
+            <option value="CHECK OUT">CHECK OUT — Use Part</option>
+            <option value="CHECK IN">CHECK IN — Return Part</option>
+            <option value="ADJUST">ADJUST — Count Correction</option>
+          </select>
+        </div>
+        <div class="fg"><label>Quantity</label><input type="number" id="s-qty" value="1" min="1" inputmode="numeric"></div>
+        <div class="fg"><label>Work Order / Unit (optional)</label><input type="text" id="s-wo" placeholder="WO-1234 or Unit 42B"></div>
+        <div class="fg"><label>Notes (optional)</label><textarea id="s-notes" rows="2" placeholder="Notes..."></textarea></div>
+        <div id="sr" class="sr"></div>
+        <button class="btn btn-p" id="conf-btn" style="width:100%;padding:13px;font-size:15px;display:none;margin-top:10px;" onclick="confirmScan()">✓ Confirm &amp; Update Inventory</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- QR LABELS -->
+<div id="qr-pg" class="pg">
+  <div class="card" style="margin-bottom:12px;">
+    <div class="ch">
+      <span class="ct">QR Labels</span>
+      <div style="width:100%;margin-top:8px;" class="tb">
+        <input class="sb" id="qr-s" placeholder="Search..." oninput="rqr()" style="margin-bottom:0;">
+        <select id="qr-cf" onchange="rqr()" class="fs"><option value="">All Categories</option></select>
+        <select id="qr-lf" onchange="rqr()" class="fs">
+          <option value="">All Locations</option>
+          <option>Main Shop</option><option>Make Ready Shop</option><option>Blinds Shop</option><option>Filter Shop</option>
+        </select>
+        <select id="qr-vf" onchange="rqr()" class="fs">
+          <option value="">All Suppliers</option><option>HD Supply</option><option>Chadwell</option>
+        </select>
+        <button class="btn" onclick="window.print()">🖨 Print</button>
+      </div>
+    </div>
+  </div>
+  <div id="qr-ct" style="font-size:12px;color:var(--muted);margin-bottom:10px;"></div>
+  <div class="qr-grid" id="qr-grid"></div>
+</div>
+
+<!-- LOG -->
+<div id="log-pg" class="pg">
+  <div class="card">
+    <div class="ch">
+      <span class="ct">Scan Log</span>
+      <div class="tb">
+        <input class="sb" id="log-s" placeholder="Filter..." oninput="rl()" style="margin-bottom:0;flex:1;">
+        <button class="btn btn-d btn-sm" onclick="clearLog()">Clear</button>
+        <button class="btn btn-sm" onclick="expLog()">↓ Export</button>
+      </div>
+    </div>
+    <div class="tbl-wrap"><table>
+      <thead><tr><th>Time</th><th>Tech</th><th>Part #</th><th>Name</th><th>Bin</th><th>Location</th><th>Supplier</th><th>Action</th><th>Qty</th><th>WO</th><th>Notes</th></tr></thead>
+      <tbody id="log-tb"></tbody>
+    </table></div>
+  </div>
+</div>
+
+<!-- ADD MODAL -->
+<div class="mo" id="add-mo">
+  <div class="md">
+    <div class="md-title">Add New Part</div>
+    <div class="mg">
+      <div class="fg"><label>Part Number *</label><input type="text" id="np" placeholder="e.g. 126233" inputmode="numeric"></div>
+      <div class="fg"><label>Bin # (optional)</label><input type="text" id="nb" placeholder="e.g. A1"></div>
+      <div class="fg full"><label>Item Name *</label><input type="text" id="nn" placeholder="e.g. Fill Valve"></div>
+      <div class="fg"><label>Category</label>
+        <select id="nc"><option>Plumbing Parts and Fittings</option><option>Electrical Devices (Standard)</option><option>Toilets and Parts</option><option>Bulbs</option><option>Ceiling Fans and Parts</option><option>Door</option><option>Cleaning Chemicals and Towels</option><option>Fasteners</option><option>Bathroom</option><option>Other</option></select>
+      </div>
+      <div class="fg"><label>Location</label>
+        <select id="nl"><option>Main Shop</option><option>Make Ready Shop</option><option>Blinds Shop</option><option>Filter Shop</option></select>
+      </div>
+      <div class="fg"><label>Supplier</label>
+        <select id="nv"><option>HD Supply</option><option>Chadwell</option><option>Other</option></select>
+      </div>
+      <div class="fg"><label>Opening Qty</label><input type="number" id="nq" value="0" min="0" inputmode="numeric"></div>
+      <div class="fg"><label>Min Qty</label><input type="number" id="nm" value="3" min="0" inputmode="numeric"></div>
+      <div class="fg full"><label>Unit Cost ($)</label><input type="number" id="nco" value="0" min="0" step="0.01" inputmode="decimal"></div>
+    </div>
+    <div class="mf">
+      <button class="btn" onclick="closeModal()">Cancel</button>
+      <button class="btn btn-p" onclick="addItem()">Add Part</button>
+    </div>
+  </div>
+</div>
+
+<div class="ta" id="ta"></div>
+
+<script>
+const LOCS = ['Main Shop','Make Ready Shop','Blinds Shop','Filter Shop'];
+const QR_MAP = window._QR_MAP || {};
+const DEFAULT_INV = window._DEFAULT_INV || [];>
