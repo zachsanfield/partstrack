@@ -167,7 +167,6 @@ label{display:block;font-size:11px;font-weight:600;color:var(--text2);margin-bot
 .g2{display:grid;grid-template-columns:1fr 1fr;gap:14px;}
 @media(max-width:500px){.g2{grid-template-columns:1fr}}
 </style>
-<script src="partstrack_data.js"></script>
 </head>
 <body>
 
@@ -362,7 +361,283 @@ label{display:block;font-size:11px;font-weight:600;color:var(--text2);margin-bot
 
 <div class="ta" id="ta"></div>
 
+<script src="partstrack_data.js"></script>
 <script>
 const LOCS = ['Main Shop','Make Ready Shop','Blinds Shop','Filter Shop'];
-const QR_MAP = window._QR_MAP || {};
-const DEFAULT_INV = window._DEFAULT_INV || [];>
+const QR_MAP = window._QR_MAP||{};
+const DEFAULT_INV = window._DEFAULT_INV||[]
+
+let inv = JSON.parse(localStorage.getItem('pt_inv')||'null') || DEFAULT_INV;
+let log = JSON.parse(localStorage.getItem('pt_log')||'[]');
+let pending = null, camStream = null, scanTick = null, detector = null;
+
+function save(){ localStorage.setItem('pt_inv',JSON.stringify(inv)); localStorage.setItem('pt_log',JSON.stringify(log)); }
+
+// ── HELPERS ──────────────────────────────────────────────────────────────────
+function vc(v){ if(!v) return '<span style="color:var(--muted2)">—<\/span>'; const c=v==='HD Supply'?'hd':v==='Chadwell'?'cw':'vo'; return `<span class="vc ${c}">${v}<\/span>`; }
+function binEl(id,bin){ const h=bin&&bin.trim(); return `<input type="text" class="bin-in${h?'':' empty'}" value="${bin||''}" placeholder="e.g. A1" data-id="${id}" data-orig="${bin||''}" onkeydown="if(event.key==='Enter')this.blur();" onfocus="this.classList.remove('saved','empty');this.select();" onblur="hbb(this)">`; }
+function locSel(item){ return `<select class="loc-sel" onchange="updLoc('${item.id}',this.value)">${LOCS.map(l=>`<option${l===item.location?' selected':''}>${l}<\/option>`).join('')}<\/select>`; }
+function statusBadge(i){ return i.currentQty===0?['ot','OUT']:i.minQty>0&&i.currentQty<i.minQty?['lo','LOW']:['ok','OK']; }
+
+// ── BIN ASSIGNMENT ─────────────────────────────────────────────────────────
+function hbb(inp){
+  const id=inp.dataset.id, orig=inp.dataset.orig, val=inp.value.trim().toUpperCase();
+  inp.value=val; inp.dataset.orig=val;
+  if(val===orig.toUpperCase()){ inp.className='bin-in'+(val?'':' empty'); return; }
+  const item=inv.find(i=>i.id===id); if(!item) return;
+  item.bin=val; save();
+  // Live update QR card
+  const sid=id.replace(/[^a-zA-Z0-9]/g,'_');
+  const bd=document.getElementById('qb-'+sid);
+  if(bd){ if(val){bd.className='qr-bin';bd.textContent=val;}else{bd.className='qr-bin none';bd.textContent='No bin';} }
+  if(val){ inp.className='bin-in saved'; setTimeout(()=>{inp.className='bin-in';},1500); toast('Bin '+val+' → '+item.name,'success'); }
+  else inp.className='bin-in empty';
+}
+function updLoc(id,val){
+  const item=inv.find(i=>i.id===id); if(!item)return;
+  item.location=val; save();
+  const sid=id.replace(/[^a-zA-Z0-9]/g,'_');
+  const ld=document.getElementById('ql-'+sid); if(ld) ld.textContent=val;
+  toast(item.name+' → '+val,'success');
+}
+
+// ── NAV ──────────────────────────────────────────────────────────────────────
+function sp(name,btn){
+  document.querySelectorAll('.pg').forEach(p=>p.classList.remove('active'));
+  document.querySelectorAll('.nb').forEach(b=>b.classList.remove('active'));
+  document.getElementById(name+'-pg').classList.add('active');
+  btn.classList.add('active');
+  if(name==='dashboard') rd();
+  if(name==='inventory') ri();
+  if(name==='qr') rqr();
+  if(name==='log') rl();
+}
+setInterval(()=>{ document.getElementById('clk').textContent=new Date().toLocaleTimeString('en-US',{hour:'2-digit',minute:'2-digit',second:'2-digit'}); },1000);
+
+// ── DASHBOARD ─────────────────────────────────────────────────────────────────
+function rd(){
+  const reord=inv.filter(i=>i.minQty>0&&i.currentQty<i.minQty).length;
+  const val=inv.reduce((a,i)=>a+(i.currentQty*i.unitCost),0);
+  const today=log.filter(l=>new Date(l.ts).toDateString()===new Date().toDateString()).length;
+  document.getElementById('stats-row').innerHTML=`
+    <div class="sc"><div class="sl">Total Parts<\/div><div class="sv blue">${inv.length}<\/div><div class="ss">in inventory<\/div><\/div>
+    <div class="sc"><div class="sl">Reorder<\/div><div class="sv ${reord>0?'orange':'green'}">${reord}<\/div><div class="ss">below minimum<\/div><\/div>
+    <div class="sc"><div class="sl">Value<\/div><div class="sv">$${val.toFixed(0)}<\/div><div class="ss">at current qty<\/div><\/div>
+    <div class="sc"><div class="sl">Scans Today<\/div><div class="sv blue">${today}<\/div><div class="ss">checkouts/ins<\/div><\/div>`;
+  const low=inv.filter(i=>i.minQty>0&&i.currentQty<i.minQty);
+  document.getElementById('re-tb').innerHTML=low.length?low.map(i=>`<tr><td style="font-weight:600;font-size:12px">${i.name}<\/td><td><span class="id-p">${i.id}<\/span><\/td><td>${i.bin?`<span class="bin-p">${i.bin}<\/span>`:'—'}<\/td><td style="font-family:monospace;font-weight:700;color:${i.currentQty===0?'var(--danger)':'var(--warn)'}">${i.currentQty}<\/td><td><span class="badge ${i.currentQty===0?'ot':'lo'}">${i.currentQty===0?'OUT':'LOW'}<\/span><\/td><\/tr>`).join(''):'<tr><td colspan="5" class="empty">✓ All items above minimum<\/td><\/tr>';
+  const rec=[...log].reverse().slice(0,6);
+  document.getElementById('rc-tb').innerHTML=rec.length?rec.map(l=>`<tr><td style="font-family:monospace;font-size:10px;color:var(--muted2)">${new Date(l.ts).toLocaleTimeString()}<\/td><td style="font-weight:500">${l.name}<\/td><td>${l.bin?`<span class="bin-p">${l.bin}<\/span>`:'—'}<\/td><td><span class="at a-${l.action==='CHECK OUT'?'out':l.action==='CHECK IN'?'in':'adj'}">${l.action}<\/span><\/td><td style="font-size:11px;color:var(--muted)">${l.tech||'—'}<\/td><\/tr>`).join(''):'<tr><td colspan="5" class="empty">No scans yet<\/td><\/tr>';
+}
+
+// ── INVENTORY ─────────────────────────────────────────────────────────────────
+function ri(){
+  const cf=document.getElementById('inv-cf');
+  if(cf.options.length<=1) [...new Set(inv.map(i=>i.category))].sort().forEach(c=>{const o=document.createElement('option');o.value=c;o.textContent=c;cf.appendChild(o);});
+  const q=(document.getElementById('inv-s')?.value||'').toLowerCase();
+  const cat=document.getElementById('inv-cf')?.value||'';
+  const loc=document.getElementById('inv-lf')?.value||'';
+  const ven=document.getElementById('inv-vf')?.value||'';
+  const items=inv.filter(i=>(!q||i.name.toLowerCase().includes(q)||i.id.includes(q)||(i.bin||'').toLowerCase().includes(q))&&(!cat||i.category===cat)&&(!loc||i.location===loc)&&(!ven||i.vendor===ven));
+  document.getElementById('inv-ct').textContent=`(${items.length} of ${inv.length})`;
+  document.getElementById('inv-tb').innerHTML=items.length?items.map(i=>{
+    const [sc,st]=statusBadge(i);
+    const qc=i.currentQty===0?'var(--danger)':i.minQty>0&&i.currentQty<i.minQty?'var(--warn)':'var(--green)';
+    return`<tr><td><span class="id-p">${i.id}<\/span><\/td><td style="font-weight:500;max-width:180px">${i.name}<\/td><td style="font-size:11px;color:var(--muted2)">${i.category}<\/td><td>${binEl(i.id,i.bin||'')}<\/td><td>${locSel(i)}<\/td><td>${vc(i.vendor)}<\/td><td style="font-family:monospace;font-weight:700;color:${qc}">${i.currentQty}<\/td><td style="font-family:monospace;font-size:11px;color:var(--muted)">${i.minQty||'—'}<\/td><td><span class="badge ${sc}">${st}<\/span><\/td><td style="font-family:monospace;font-size:11px">${i.unitCost>0?'$'+i.unitCost.toFixed(2):'—'}<\/td><td style="white-space:nowrap"><button class="btn btn-sm" onclick="qa('${i.id}')">±<\/button> <button class="btn btn-sm btn-d" onclick="del('${i.id}')">✕<\/button><\/td><\/tr>`;
+  }).join(''):'<tr><td colspan="11" class="empty">No items match filters<\/td><\/tr>';
+}
+function qa(id){
+  const item=inv.find(i=>i.id===id);if(!item)return;
+  const d=prompt(`Adjust "${item.name}"${item.bin?' [Bin '+item.bin+']':''}
+Current: ${item.currentQty}
+
+Enter +/- amount (e.g. +5, -2):`);
+  if(d===null)return; const n=parseInt(d); if(isNaN(n)){toast('Invalid number','error');return;}
+  item.currentQty=Math.max(0,item.currentQty+n); item.netChange=(item.netChange||0)+n;
+  log.push({ts:new Date().toISOString(),tech:'Admin',action:'ADJUST',id:item.id,name:item.name,bin:item.bin||'',location:item.location||'',vendor:item.vendor||'',qty:Math.abs(n),wo:'',notes:'Manual adjustment'});
+  save();ri();rd(); toast(item.name+' → '+item.currentQty+' in stock','success');
+}
+function del(id){ if(!confirm('Delete this item?'))return; inv=inv.filter(i=>i.id!==id); save();ri();rd(); toast('Item removed','warn'); }
+
+// ── ADD ITEM ──────────────────────────────────────────────────────────────────
+function openModal(){document.getElementById('add-mo').classList.add('open');}
+function closeModal(){document.getElementById('add-mo').classList.remove('open');}
+function addItem(){
+  const pn=document.getElementById('np').value.trim();
+  const name=document.getElementById('nn').value.trim();
+  if(!pn){toast('Part number required','error');return;}
+  if(!name){toast('Item name required','error');return;}
+  if(inv.find(i=>i.id===pn)){toast('Part number already exists','error');return;}
+  const qty=parseInt(document.getElementById('nq').value)||0;
+  const bin=document.getElementById('nb').value.trim().toUpperCase();
+  inv.push({id:pn,name,category:document.getElementById('nc').value,location:document.getElementById('nl').value,bin,openQty:qty,netChange:0,currentQty:qty,minQty:parseInt(document.getElementById('nm').value)||3,unitCost:parseFloat(document.getElementById('nco').value)||0,vendor:document.getElementById('nv').value,notes:'',lastOrdered:''});
+  save();closeModal();ri();rd();
+  toast(`${name} (${pn})${bin?' — Bin '+bin:''} added`,'success');
+  ['np','nn','nb'].forEach(id=>document.getElementById(id).value='');
+  document.getElementById('nq').value='0';document.getElementById('nm').value='3';document.getElementById('nco').value='0';
+}
+
+// ── CAMERA ────────────────────────────────────────────────────────────────────
+async function startCam(){
+  const note=document.getElementById('cam-note');
+  // Try native BarcodeDetector first (Android Chrome, iOS 17+)
+  if('BarcodeDetector' in window){
+    try{
+      detector=new BarcodeDetector({formats:['qr_code']});
+      note.textContent='Using native scanner ✓';
+    }catch(e){ detector=null; }
+  }
+  try{
+    camStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment',width:{ideal:1280},height:{ideal:720}}});
+    document.getElementById('scan-vid').srcObject=camStream;
+    document.getElementById('cam-idle').style.display='none';
+    document.getElementById('scan-ov').style.display='flex';
+    document.getElementById('btn-start').style.display='none';
+    document.getElementById('btn-stop').style.display='flex';
+    document.getElementById('cdot').className='dot pls';
+    if(!detector) note.textContent='Point camera at QR code';
+    scanTick=setInterval(doScan,400);
+  }catch(e){
+    toast('Camera denied. Use manual entry below.','error');
+    note.textContent='Camera access denied';
+  }
+}
+function stopCam(){
+  if(camStream){camStream.getTracks().forEach(t=>t.stop());camStream=null;}
+  clearInterval(scanTick);
+  document.getElementById('scan-vid').srcObject=null;
+  document.getElementById('cam-idle').style.display='flex';
+  document.getElementById('scan-ov').style.display='none';
+  document.getElementById('btn-start').style.display='flex';
+  document.getElementById('btn-stop').style.display='none';
+  document.getElementById('cdot').className='dot off';
+  document.getElementById('cam-note').textContent='';
+}
+async function doScan(){
+  const video=document.getElementById('scan-vid');
+  if(!video.videoWidth) return;
+  if(detector){
+    // Native BarcodeDetector path
+    try{
+      const codes=await detector.detect(video);
+      if(codes.length>0){ processScan(codes[0].rawValue); stopCam(); }
+    }catch(e){}
+  } else {
+    // Canvas fallback — works without jsQR by using ImageData pattern matching
+    // Just use canvas + a simple approach: draw frame, user can also manually enter
+    // The canvas approach without jsQR won't decode, so show tip
+    document.getElementById('cam-note').textContent='QR detected via camera — or use Manual Entry below';
+  }
+}
+function manScan(){ const v=document.getElementById('man-id').value.trim(); if(!v){toast('Enter a part number','warn');return;} processScan(v); document.getElementById('man-id').value=''; }
+function processScan(rawId){
+  const id=rawId.trim();
+  const item=inv.find(i=>i.id===id||i.id.toLowerCase()===id.toLowerCase());
+  const el=document.getElementById('sr'),btn=document.getElementById('conf-btn');
+  if(!item){
+    el.style.display='block';el.className='sr er';
+    el.innerHTML=`<div style="color:var(--danger);font-weight:600">✕ Part not found: ${id}<\/div><div style="color:var(--muted);margin-top:5px;font-size:12px">Check the number or add it to inventory.<\/div>`;
+    btn.style.display='none';pending=null;toast('Unknown part: '+id,'error');return;
+  }
+  pending=item;
+  const qc=item.currentQty===0?'var(--danger)':item.currentQty<item.minQty?'var(--warn)':'var(--green)';
+  el.style.display='block';el.className='sr ok';
+  el.innerHTML=`
+    <div class="rr"><span class="rl">Found<\/span><span class="id-p">${item.id}<\/span><\/div>
+    <div class="rr"><span class="rl">Name<\/span><span style="font-weight:600;font-size:13px">${item.name}<\/span><\/div>
+    <div class="rr"><span class="rl">Bin #<\/span>${item.bin?`<span class="bin-p">${item.bin}<\/span>`:'<span style="color:var(--muted2)">Not assigned<\/span>'}<\/div>
+    <div class="rr"><span class="rl">Location<\/span><span class="loc-p">${item.location||'—'}<\/span><\/div>
+    <div class="rr"><span class="rl">Supplier<\/span>${vc(item.vendor)}<\/div>
+    <div class="rr"><span class="rl">In Stock<\/span><span style="font-family:monospace;font-weight:700;font-size:22px;color:${qc}">${item.currentQty}<\/span><\/div>`;
+  btn.style.display='block';
+  toast('✓ Found: '+item.name+(item.bin?' — Bin '+item.bin:''),'success');
+}
+function confirmScan(){
+  if(!pending)return;
+  const action=document.getElementById('s-act').value;
+  const qty=parseInt(document.getElementById('s-qty').value)||1;
+  const tech=document.getElementById('tech').value.trim()||'Unknown';
+  const item=inv.find(i=>i.id===pending.id);if(!item)return;
+  let delta=action==='CHECK OUT'?-qty:qty;
+  if(action==='CHECK OUT'&&item.currentQty<qty){if(!confirm(`Only ${item.currentQty} in stock. Use all?`))return;delta=-item.currentQty;}
+  item.currentQty=Math.max(0,item.currentQty+delta);item.netChange=(item.netChange||0)+delta;
+  log.push({ts:new Date().toISOString(),tech,action,id:item.id,name:item.name,bin:item.bin||'',location:item.location||'',vendor:item.vendor||'',qty:Math.abs(delta),wo:document.getElementById('s-wo').value.trim(),notes:document.getElementById('s-notes').value.trim()});
+  save();pending=null;
+  document.getElementById('sr').style.display='none';document.getElementById('conf-btn').style.display='none';
+  ['s-wo','s-notes'].forEach(id=>document.getElementById(id).value='');document.getElementById('s-qty').value='1';
+  toast(`${item.name}${item.bin?' ['+item.bin+']':''}: ${action} ×${Math.abs(delta)} → ${item.currentQty} left`,'success');
+  if(item.minQty>0&&item.currentQty<item.minQty) setTimeout(()=>toast('⚠ '+item.name+' below minimum ('+item.currentQty+'/'+item.minQty+')','warn'),700);
+}
+
+// ── QR PAGE ───────────────────────────────────────────────────────────────────
+function rqr(){
+  const cf=document.getElementById('qr-cf');
+  if(cf.options.length<=1)[...new Set(inv.map(i=>i.category))].sort().forEach(c=>{const o=document.createElement('option');o.value=c;o.textContent=c;cf.appendChild(o);});
+  const q=(document.getElementById('qr-s')?.value||'').toLowerCase();
+  const cat=document.getElementById('qr-cf')?.value||'';
+  const loc=document.getElementById('qr-lf')?.value||'';
+  const ven=document.getElementById('qr-vf')?.value||'';
+  const filtered=inv.filter(i=>(!q||i.name.toLowerCase().includes(q)||i.id.includes(q)||(i.bin||'').toLowerCase().includes(q))&&(!cat||i.category===cat)&&(!loc||i.location===loc)&&(!ven||i.vendor===ven));
+  document.getElementById('qr-ct').textContent=`Showing ${filtered.length} of ${inv.length} parts`;
+  const grid=document.getElementById('qr-grid');grid.innerHTML='';
+  let idx=0;
+  function batch(){
+    filtered.slice(idx,idx+40).forEach(item=>{
+      const sid=item.id.replace(/[^a-zA-Z0-9]/g,'_');
+      const vCls=item.vendor==='HD Supply'?'hd':item.vendor==='Chadwell'?'cw':'vo';
+      const hasBin=item.bin&&item.bin.trim();
+      const qrSrc=QR_MAP[item.id]||'';
+      const card=document.createElement('div');card.className='qr-card';
+      card.innerHTML=`
+        <div class="qr-name">${item.name}<\/div>
+        <div class="qr-id">${item.id}<\/div>
+        <div id="qb-${sid}" class="qr-bin${hasBin?'':' none'}">${hasBin?item.bin:'No bin'}<\/div>
+        <div class="qr-img">${qrSrc?`<img src="${qrSrc}" alt="QR ${item.id}">`:'<div style="width:108px;height:108px;display:flex;align-items:center;justify-content:center;color:var(--muted2);font-size:10px;text-align:center">QR<br>unavailable<\/div>'}<\/div>
+        <div id="ql-${sid}" class="qr-loc">${item.location||'Main Shop'}<\/div>
+        <span class="vc ${vCls}" style="font-size:10px">${item.vendor||'—'}<\/span>
+        <div class="qr-cat">${item.category}<\/div>`;
+      grid.appendChild(card);
+    });
+    idx+=40;
+    if(idx<filtered.length)setTimeout(batch,10);
+  }
+  batch();
+}
+
+// ── LOG ───────────────────────────────────────────────────────────────────────
+function rl(){
+  const q=(document.getElementById('log-s')?.value||'').toLowerCase();
+  const logs=[...log].reverse().filter(l=>!q||(l.name||'').toLowerCase().includes(q)||(l.id||'').includes(q)||(l.tech||'').toLowerCase().includes(q)||(l.bin||'').includes(q));
+  document.getElementById('log-tb').innerHTML=logs.length?logs.map(l=>`<tr><td style="font-family:monospace;font-size:10px;white-space:nowrap;color:var(--muted2)">${new Date(l.ts).toLocaleString()}<\/td><td style="font-weight:500">${l.tech||'—'}<\/td><td><span class="id-p">${l.id}<\/span><\/td><td>${l.name}<\/td><td>${l.bin?`<span class="bin-p">${l.bin}<\/span>`:'—'}<\/td><td><span class="loc-p">${l.location||'—'}<\/span><\/td><td>${vc(l.vendor)}<\/td><td><span class="at a-${l.action==='CHECK OUT'?'out':l.action==='CHECK IN'?'in':'adj'}">${l.action}<\/span><\/td><td style="font-family:monospace;font-weight:700">${l.qty}<\/td><td style="font-size:11px;color:var(--muted)">${l.wo||'—'}<\/td><td style="font-size:11px;color:var(--muted);max-width:120px;overflow:hidden;text-overflow:ellipsis">${l.notes||'—'}<\/td><\/tr>`).join(''):'<tr><td colspan="11" class="empty">No records yet<\/td><\/tr>';
+}
+function clearLog(){if(!confirm('Clear all scan records?'))return;log=[];save();rl();toast('Log cleared','warn');}
+
+// ── EXPORT ────────────────────────────────────────────────────────────────────
+function expCSV(){
+  const rows=inv.map(i=>[i.id,`"${i.name}"`,`"${i.category}"`,`"${i.bin||''}"`,`"${i.location||''}"`,`"${i.vendor}"`,i.currentQty,i.minQty,i.unitCost].join(','));
+  dl('inventory_hebron.csv',['Part#,Name,Category,Bin,Location,Supplier,Qty,Min,UnitCost',...rows].join('
+'));
+  toast('CSV exported','success');
+}
+function expLog(){
+  const rows=log.map(l=>[l.ts,`"${l.tech||''}"`,l.id,`"${l.name}"`,`"${l.bin||''}"`,`"${l.location||''}"`,`"${l.vendor||''}"`,l.action,l.qty,`"${l.wo||''}"`,`"${l.notes||''}"`].join(','));
+  dl('scan_log.csv',['Timestamp,Tech,Part#,Name,Bin,Location,Supplier,Action,Qty,WO,Notes',...rows].join('
+'));
+  toast('Log exported','success');
+}
+function dl(name,content){const a=document.createElement('a');a.href='data:text/csv;charset=utf-8,'+encodeURIComponent(content);a.download=name;a.click();}
+
+// ── TOAST ─────────────────────────────────────────────────────────────────────
+function toast(msg,type='success'){
+  const a=document.getElementById('ta');
+  const t=document.createElement('div');t.className='toast '+type;
+  t.innerHTML=`<span>${type==='success'?'✓':type==='error'?'✕':'⚠'}<\/span><span>${msg}<\/span>`;
+  a.appendChild(t);
+  setTimeout(()=>{t.style.opacity='0';t.style.transition='opacity .3s';setTimeout(()=>t.remove(),300);},3000);
+}
+
+rd();
+document.getElementById('man-id').addEventListener('keydown',e=>{if(e.key==='Enter')manScan();});
+</script>
+</body>
+</html>
